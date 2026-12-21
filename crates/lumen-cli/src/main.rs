@@ -222,13 +222,14 @@ fn main() -> ExitCode {
     if let Err(message) = result {
         return report_error(1, message);
     }
+    let code = runtime.finish_process();
     // All runtime resources and worker threads are cleaned up before final process exit.
     // Cached free allocation blocks can then be reclaimed with the process address space.
     drop(runtime);
     #[cfg(not(target_arch = "wasm32"))]
-    lumen_host::ClassAlloc::exit(0);
+    lumen_host::ClassAlloc::exit(code);
     #[cfg(target_arch = "wasm32")]
-    ExitCode::SUCCESS
+    ExitCode::from(code as u8)
 }
 
 /// Evaluate + loop to quiescence; uncaught top-level throws exit 1 (console output already

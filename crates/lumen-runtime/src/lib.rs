@@ -306,6 +306,43 @@ impl Runtime {
         }
     }
 
+    /// Emit the process exit event after the CLI's event loop has drained.
+    /// Exit listeners can update the final code, but cannot restart the event loop.
+    pub fn finish_process(&mut self) -> i32 {
+        match self.emit_process_exit() {
+            Ok(code) => code,
+            Err(error) => {
+                self.report_uncaught(&error);
+                1
+            }
+        }
+    }
+
+    fn emit_process_exit(&mut self) -> Result<i32, Value> {
+        let global = self.engine.global_this();
+        let process = self.engine.ctx().member_get(&global, "process")?;
+        let emit = self.engine.ctx().member_get(&process, "emit")?;
+        if emit.is_callable() {
+            let code = self.process_exit_code(&process)?;
+            self.engine.call_function(
+                &emit,
+                process.clone(),
+                &[Value::str("exit"), Value::Num(f64::from(code))],
+            )?;
+            self.engine.run_microtasks();
+        }
+        self.process_exit_code(&process)
+    }
+
+    fn process_exit_code(&mut self, process: &Value) -> Result<i32, Value> {
+        let ctx = self.engine.ctx();
+        let code = ctx.member_get(process, "exitCode")?;
+        match code {
+            Value::Undefined | Value::Null => Ok(0),
+            _ => Ok(ctx.coerce_number(&code)? as i32),
+        }
+    }
+
     /// The engine, for embedder access beyond script evaluation (defining globals, etc.).
     pub fn engine(&mut self) -> &mut Engine {
         &mut self.engine
