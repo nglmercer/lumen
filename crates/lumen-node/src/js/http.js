@@ -99,7 +99,10 @@ class ServerResponse extends Writable {
   writeHead(statusCode, statusMessage, headers) {
     this.statusCode = statusCode;
     if (typeof statusMessage === "string") this.statusMessage = statusMessage;
-    else headers = statusMessage;
+    else {
+      this.statusMessage ||= STATUS_CODES[this.statusCode] || "unknown";
+      headers = statusMessage;
+    }
     if (headers) {
       if (Array.isArray(headers)) {
         for (let i = 0; i < headers.length; i += 2) this.setHeader(headers[i], headers[i + 1]);

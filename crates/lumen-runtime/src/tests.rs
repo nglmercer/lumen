@@ -3291,6 +3291,26 @@ fn concurrent_loopback_fetches_leave_capacity_for_server() {
 }
 
 #[test]
+fn http_response_status_message_is_set_when_headers_are_sent() {
+    let (mut rt, out, _) = test_runtime();
+    eval_ok(
+        &mut rt,
+        r#"
+        const { ServerResponse } = require("node:http");
+        for (const [code, reason] of [[200], [201], [202, "Custom"], [299]]) {
+            const res = new ServerResponse();
+            if (res.statusMessage !== undefined) throw Error("statusMessage set before headers");
+            res.statusCode = code;
+            if (reason !== undefined) res.statusMessage = reason;
+            res.on("finish", () => console.log(res.statusCode, res.statusMessage));
+            res.end();
+        }
+    "#,
+    );
+    assert_eq!(out.lines(), ["200 OK", "201 Created", "202 Custom", "299 unknown"]);
+}
+
+#[test]
 fn http_upgrade_transfers_live_sockets() {
     let (mut rt, out, _) = test_runtime();
     eval_ok(
