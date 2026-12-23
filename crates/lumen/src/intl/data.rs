@@ -62,6 +62,13 @@ pub fn list_patterns(lang: &str, kind: &str, style: &str) -> [&'static str; 4] {
             _ => COMMA,
         };
     }
+    if lang == "he" {
+        return match kind {
+            "conjunction" => ["{0} ו{1}", "{0}, {1}", "{0}, {1}", "{0} ו{1}"],
+            "disjunction" => ["{0} או {1}", "{0}, {1}", "{0}, {1}", "{0} או {1}"],
+            _ => COMMA,
+        };
+    }
     // English (and the default for any language we do not yet ship list data for).
     match (kind, style) {
         ("conjunction", "long") => ["{0} and {1}", "{0}, {1}", "{0}, {1}", "{0}, and {1}"],

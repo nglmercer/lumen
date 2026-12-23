@@ -1,8 +1,8 @@
 //! `Intl.ListFormat`.
 
 use super::service::{
-    brand_slot, get_option, install_supported_locales, instance_proto, read_locale_matcher,
-    resolve_locale,
+    brand_slot, get_option, install_matching_locales, instance_proto, read_locale_matcher,
+    resolve_matching, supported_language,
 };
 use super::{
     ab, arg, canonicalize_locale_list, data, def_getter, get_options_object as coerce_options,
@@ -11,9 +11,13 @@ use super::{
 use crate::interpreter::Interp;
 use crate::value::{set_builtin, set_data, Value};
 
+fn listformat_language(lang: &str) -> bool {
+    lang == "he" || supported_language(lang)
+}
+
 pub fn install(it: &mut Interp, ns: &crate::value::Gc) {
     let (ctor, proto) = make_service(it, ns, "ListFormat", 0, construct);
-    install_supported_locales(it, &ctor);
+    install_matching_locales(it, &ctor, listformat_language);
 
     it.def_method(&proto, "format", 1, |i, this, a| {
         format(i, &this, &arg(a, 0), false)
@@ -48,7 +52,7 @@ fn construct(i: &mut Interp, _t: Value, a: &[Value]) -> Result<Value, Value> {
         Some("long"),
     )?
     .unwrap();
-    let resolved = resolve_locale(i, &requested, &[]);
+    let resolved = resolve_matching(&requested, &[], listformat_language);
 
     let obj = i.new_object();
     if let Some(proto) = instance_proto(i, "Intl.ListFormat")? {
@@ -90,8 +94,42 @@ fn pat_sep(pat: &str) -> &str {
     pat.trim_start_matches("{0}").trim_end_matches("{1}")
 }
 
+fn starts_spanish_i_sound(word: &str) -> bool {
+    let lower = word.to_lowercase();
+    lower.starts_with('i') || (lower.starts_with("hi") && !lower.starts_with("hie"))
+}
+
+fn starts_spanish_o_sound(word: &str) -> bool {
+    let lower = word.to_lowercase();
+    lower.starts_with('o') || (lower.starts_with("ho") && !lower.starts_with("hue"))
+}
+
+fn contextual_sep(lang: &str, kind: &str, sep: &str, next: &str) -> String {
+    if lang == "es" {
+        if kind == "conjunction" && sep == " y " && starts_spanish_i_sound(next) {
+            return " e ".to_string();
+        }
+        if kind == "disjunction" && sep == " o " && starts_spanish_o_sound(next) {
+            return " u ".to_string();
+        }
+    }
+    if lang == "he" && kind == "conjunction" && sep == " ו" {
+        if let Some(c) = next.chars().next() {
+            if !('\u{0590}'..='\u{05ff}').contains(&c) {
+                return " ו-".to_string();
+            }
+        }
+    }
+    sep.to_string()
+}
+
 /// CreatePartsFromList: alternating element/literal segments (`true` = element).
-fn assemble_segments(parts: &[String], pats: [&'static str; 4]) -> Vec<(bool, String)> {
+fn assemble_segments(
+    parts: &[String],
+    pats: [&'static str; 4],
+    lang: &str,
+    kind: &str,
+) -> Vec<(bool, String)> {
     let mut out = Vec::new();
     let n = parts.len();
     for (idx, p) in parts.iter().enumerate() {
@@ -102,8 +140,9 @@ fn assemble_segments(parts: &[String], pats: [&'static str; 4]) -> Vec<(bool, St
                 (_, i) if i == n - 1 => pat_sep(pats[3]), // end
                 _ => pat_sep(pats[2]),                    // middle
             };
+            let sep = contextual_sep(lang, kind, sep, p);
             if !sep.is_empty() {
-                out.push((false, sep.to_string()));
+                out.push((false, sep));
             }
         }
         out.push((true, p.clone()));
@@ -121,7 +160,7 @@ fn format(i: &mut Interp, this: &Value, list: &Value, to_parts: bool) -> Result<
     let lang = locale.split('-').next().unwrap_or("en");
     let parts = string_list(i, list)?;
     let pats = data::list_patterns(lang, &kind, &style);
-    let segments = assemble_segments(&parts, pats);
+    let segments = assemble_segments(&parts, pats, lang, &kind);
     if !to_parts {
         let joined: String = segments.iter().map(|(_, s)| s.as_str()).collect();
         return Ok(Value::from_string(

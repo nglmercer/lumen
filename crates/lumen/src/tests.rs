@@ -16905,6 +16905,26 @@ fn listformat_to_parts_and_temporal_removed_methods() {
         ),
         "ef|l, |eo|l, or |eo"
     );
+    assert_eq!(
+        run("new Intl.ListFormat('es').format(['agua','iglesia'])"),
+        "agua e iglesia"
+    );
+    assert_eq!(
+        run("new Intl.ListFormat('es').format(['agua','hielo'])"),
+        "agua y hielo"
+    );
+    assert_eq!(
+        run("new Intl.ListFormat('es', {type:'disjunction'}).format(['siete','ocho'])"),
+        "siete u ocho"
+    );
+    assert_eq!(
+        run("new Intl.ListFormat('he').format(['שלום','abc'])"),
+        "שלום ו-abc"
+    );
+    assert_eq!(
+        run("new Intl.ListFormat('he').format(['אחד','שתיים'])"),
+        "אחד ושתיים"
+    );
     #[cfg(feature = "temporal")]
     assert_eq!(
         run("['withPlainDate' in Temporal.PlainDateTime.prototype,
