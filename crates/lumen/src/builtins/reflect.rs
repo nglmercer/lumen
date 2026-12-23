@@ -88,11 +88,7 @@ pub(super) fn install_reflect(it: &mut Interp) {
     });
     it.def_method(&r, "getOwnPropertyDescriptor", 2, |i, _t, a| {
         let o = match arg(a, 0) {
-            Value::Obj(o) => {
-                let key = ab(i.to_property_key(&arg(a, 1)))?;
-                ab(i.defer_trigger(&o, Some(&key)))?;
-                o
-            }
+            Value::Obj(o) => o,
             _ => {
                 return Err(i.make_error(
                     "TypeError",
@@ -101,6 +97,7 @@ pub(super) fn install_reflect(it: &mut Interp) {
             }
         };
         let key = ab(i.to_property_key(&arg(a, 1)))?;
+        ab(i.defer_trigger(&o, Some(&key)))?;
         if Interp::is_private_key(&key) {
             return Ok(Value::Undefined); // private-name slot is not an own property
         }

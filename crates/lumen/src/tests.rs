@@ -13229,6 +13229,26 @@ fn reflect_completeness() {
         run("Reflect.getOwnPropertyDescriptor(new Proxy({a:1},{}), 'a').value"),
         "1"
     );
+    // ToPropertyKey runs once; the converted key is reused for deferred-module evaluation and lookup.
+    assert_eq!(
+        run(r#"
+            var calls = 0;
+            var obj = { x: 1, y: 2 };
+            var key = { toString() { return ++calls === 1 ? 'x' : 'y'; } };
+            [Reflect.getOwnPropertyDescriptor(obj, key).value, calls].join(',')
+        "#),
+        "1,1"
+    );
+    assert_eq!(
+        run(r#"
+            var calls = 0;
+            var key = { toString() { calls++; if (calls === 2) throw new Error('twice'); return 'x'; } };
+            var ok = false;
+            try { Reflect.getOwnPropertyDescriptor({ x: 1 }, key); ok = true; } catch (e) {}
+            ok + ',' + calls
+        "#),
+        "true,1"
+    );
 }
 
 #[test]
